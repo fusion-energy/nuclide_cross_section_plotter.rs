@@ -11,6 +11,7 @@ import { encodeState, decodeState } from './url_state.js';
 import { buildFigure, isEnergyRelease } from './plot.js';
 import { seriesToJson, seriesToCsv, downloadText } from './download.js';
 import { ATOMIC_SYMBOL, nucleonsLabel, parseNuclide } from './elements.js';
+import { citeTitle, citeListHtml } from './citations.js';
 
 const PAGE_SIZE = 10;
 /// Every temperature the libraries publish, in the order the dropdown lists
@@ -18,6 +19,8 @@ const PAGE_SIZE = 10;
 const TEMPERATURES = ['250K', '294K', '600K', '900K', '1200K', '2500K', '0K'];
 const temperatureText = (t) => (t === '0K' ? '0 K (elastic only)' : t.replace(/K$/, ' K'));
 const $ = (id) => document.getElementById(id);
+/// Text made safe for a double-quoted HTML attribute.
+const attr = (text) => String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
 // --- state ------------------------------------------------------------------
 
@@ -196,7 +199,7 @@ function renderTable() {
       <td class="mono">${photon ? '<span class="text-secondary">photon</span>' : nucleonsLabel(merged.a[i], merged.meta[i])}</td>
       <td>${reactionName(merged.mt[i], merged.kind[i])}</td>
       <td class="mono">${merged.mt[i]}</td>
-      <td>${libraryLabel(LIBRARIES[merged.lib[i]].id)}</td>
+      <td title="${attr(citeTitle(LIBRARIES[merged.lib[i]].id))}">${libraryLabel(LIBRARIES[merged.lib[i]].id)}</td>
       <td class="mono">${temperatureLabel(merged, bit)}</td>
     </tr>`);
   }
@@ -287,8 +290,16 @@ function drawPlot(wanted) {
   Plotly.react('plot', data, layout, config);
   currentSeries = drawn;
   $('download-json').disabled = $('download-csv').disabled = drawn.length === 0;
+  renderCitations(drawn);
 }
 let currentSeries = [];
+
+/// The citation list under the plot: every library the page offers, those the
+/// plot draws from first and marked.
+function renderCitations(drawn) {
+  const used = new Set(drawn.map((d) => d.meta.library));
+  $('cite-list').innerHTML = citeListHtml(LIBRARIES.map((l) => l.id), used);
+}
 
 function exportSeries() {
   return currentSeries.map((d) => ({
@@ -353,14 +364,14 @@ function renderControls() {
 }
 
 /// A column filter that is a dropdown of checkboxes: `options` are
-/// {value, label}, `selected` the Set it edits, `onChange` runs after a tick.
+/// {value, label, title?}, `selected` the Set it edits, `onChange` runs after a tick.
 /// At least one option stays ticked. The menu is fixed to the viewport so the
 /// table wrapper cannot clip it, and closes on an outside click, Escape or
 /// scroll.
 function checkboxDropdown(buttonId, menuId, prefix, options, selected, onChange) {
   const menu = $(menuId);
   const button = $(buttonId);
-  menu.innerHTML = options.map((o) => `<div class="form-check">
+  menu.innerHTML = options.map((o) => `<div class="form-check"${o.title ? ` title="${attr(o.title)}"` : ''}>
       <input class="form-check-input" type="checkbox" id="${prefix}-${o.value}" value="${o.value}">
       <label class="form-check-label" for="${prefix}-${o.value}">${o.label}</label></div>`).join('');
   const openMenu = () => {
@@ -387,7 +398,7 @@ function buildControls() {
   // The library dropdown decides which libraries are listed and fetched, so it
   // is the one control for libraries; ticking an unloaded library loads it.
   checkboxDropdown('library-filter', 'library-menu', 'lib',
-    LIBRARIES.map((l) => ({ value: l.id, label: l.label })), state.libraries, () => {
+    LIBRARIES.map((l) => ({ value: l.id, label: l.label, title: citeTitle(l.id) })), state.libraries, () => {
       state.page = 0;
       renderControls();
       loadEnabledLibraries();
@@ -461,6 +472,14 @@ function buildControls() {
   $('x-unit').addEventListener('click', () => { state.energyUnit = state.energyUnit === 'eV' ? 'MeV' : 'eV'; renderControls(); drawPlot(wantedSeries()); syncUrl(); });
   $('download-json').addEventListener('click', () => downloadText('xsplot_cross_sections.json', seriesToJson(exportSeries()), 'application/json'));
   $('download-csv').addEventListener('click', () => downloadText('xsplot_cross_sections.csv', seriesToCsv(exportSeries()), 'text/csv'));
+  // Buttons that jump to a section of the page. They scroll rather than link
+  // to `#section`, because the URL hash holds the plot.
+  for (const b of document.querySelectorAll('[data-scroll-to]')) {
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      $(b.dataset.scrollTo).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
   window.addEventListener('hashchange', applyUrl);
 }
 

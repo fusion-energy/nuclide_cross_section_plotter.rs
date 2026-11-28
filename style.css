@@ -116,3 +116,66 @@ th.sortable .sort-icon {
 .mono {
   font-variant-numeric: tabular-nums;
 }
+
+/* A button that reads as a link, for jumps within the page: a real link to
+   `#section` would replace the URL hash that holds the plot. */
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #ffe9a8;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Cite the nuclear data: one entry per library, those in the plot first. */
+.cite {
+  padding: 0.9rem 1.1rem;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid #495057;
+  border-radius: 0.375rem;
+}
+
+.cite-list {
+  list-style: none;
+  padding-left: 0;
+  margin-bottom: 0.75rem;
+}
+
+.cite-entry {
+  padding: 0.45rem 0.7rem;
+  margin-bottom: 0.4rem;
+  border-left: 3px solid transparent;
+  font-size: 0.9rem;
+}
+
+.cite-entry.in-plot {
+  border-left-color: #3987e5;
+  background: rgba(29, 62, 102, 0.45);
+}
+
+.cite-library {
+  font-weight: 600;
+}
+
+.cite-badge {
+  background-color: #1d3e66;
+  border: 1px solid #3987e5;
+  font-weight: 600;
+}
+
+.cite-made-by,
+.cite-terms,
+.cite-note {
+  color: #e6e0cc;
+}
+
+.cite-references {
+  margin: 0.25rem 0;
+  padding-left: 1.2rem;
+}
+
+.cite-terms {
+  font-size: 0.8rem;
+}

@@ -42,6 +42,39 @@ unbroadened 0 K grid where only elastic scattering is published. Photon
 cross sections (coherent, incoherent, photoelectric and pair production) are
 per element and have no temperature.
 
+## Cite the nuclear data
+
+Every cross section the page draws comes from an evaluated nuclear data
+library, and the evaluators who made each library ask to be cited wherever
+their data is used. If you use a plot or a download from this page, cite the
+libraries it came from:
+
+| Library | Made by | Cite |
+| --- | --- | --- |
+| ENDF/B-VIII.1 | CSEWG, released by the National Nuclear Data Center, BNL | G.P.A. Nobre, R. Capote, M.T. Pigni et al., Nucl. Data Sheets 210 (2026) 1-224, [doi:10.1016/j.nds.2026.04.001](https://doi.org/10.1016/j.nds.2026.04.001), and the library itself, [doi:10.11578/endf/2571019](https://doi.org/10.11578/endf/2571019) |
+| JEFF-4.0 | the JEFF project, OECD Nuclear Energy Agency Data Bank | the JEFF-4.0 neutron data set, OECD NEA (2025), [doi:10.82555/e9ajn-a3p20](https://doi.org/10.82555/e9ajn-a3p20) (the journal paper is in preparation, so the NEA asks for the data set) |
+| JENDL-5 | the Nuclear Data Center, JAEA | O. Iwamoto et al., J. Nucl. Sci. Technol. 60 (2023) 1-60, [doi:10.1080/00223131.2022.2141903](https://doi.org/10.1080/00223131.2022.2141903) (required by JAEA) |
+| TENDL-2025, TENDL-2017 | A.J. Koning and D. Rochman, with J.-Ch. Sublet | A.J. Koning, D. Rochman, Nucl. Data Sheets 113 (2012) 2841, [doi:10.1016/j.nds.2012.11.002](https://doi.org/10.1016/j.nds.2012.11.002), and A.J. Koning et al., Nucl. Data Sheets 155 (2019) 1, [doi:10.1016/j.nds.2019.01.002](https://doi.org/10.1016/j.nds.2019.01.002) |
+| FENDL-3.2d | the IAEA Nuclear Data Section | G. Schnabel et al., Nucl. Data Sheets 193 (2024) 1-78, [doi:10.1016/j.nds.2024.01.001](https://doi.org/10.1016/j.nds.2024.01.001) |
+
+The page says the same in three places. A "Cite the nuclear data" section
+under the plot lists every library with its references, DOIs and terms, the
+libraries in the current plot first and marked. Hovering over a library's
+name, in the table or in the Library dropdown, shows its citation. And every
+download carries it: each JSON series has `citations` (a list of
+`{reference, doi}`) and `terms`, the fields yamc gives a run's
+`data_releases`, and the CSV has a `cite` column of DOI links. JEFF-4.0 and
+JENDL-5 are released under CC BY 4.0, which asks for the credit and the terms
+to travel with the data. [`nuclear-data.bib`](nuclear-data.bib) holds every
+reference as BibTeX, with the full author lists.
+
+The references are the ones each library's developers ask for, the same ones
+yamc and yani cite in their docs, in each release's `NOTICE.md` and in each
+run's results. `citations.js` holds them, and is the same file in
+[materials_for_mc_online](https://github.com/shimwell/materials_for_mc_online)
+and
+[xsplot-angular-energy-distribution](https://github.com/fusion-energy/xsplot-angular-energy-distribution).
+
 ## Example plots
 
 The links under the headline open ready-made plots: tritium breeding
@@ -62,6 +95,7 @@ so any plot you make can be shared the same way.
 - `index_loader.js`, `table.js`: the reaction table (typed-array store, filters, sort, pages)
 - `plot.js`, `url_state.js`, `download.js`: the figure, the shareable URL hash, JSON and CSV export
 - `ranges.js`, `libraries.js`, `mt_names.js`: shared with [materials_for_mc_online](https://github.com/shimwell/materials_for_mc_online)
+- `citations.js`, `nuclear-data.bib`: what to cite for each library, its terms, and the BibTeX; the same in every xsplot.com plotter
 - `elements.js`, `photon.js`: element symbols and photon reaction names
 - `tests/`: Node unit tests and a Playwright end-to-end run against fixture data
 

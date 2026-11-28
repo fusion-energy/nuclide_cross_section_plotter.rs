@@ -70,8 +70,19 @@ step('the library filter names the one enabled library', (await page.textContent
 await page.click('#library-filter');
 const menu = await page.evaluate(() => ({ open: !document.getElementById('library-menu').classList.contains('d-none'), boxes: [...document.querySelectorAll('#library-menu input')].map((b) => `${b.value}${b.checked ? '*' : ''}`) }));
 step('the dropdown lists all six libraries with ENDF/B-VIII.1 ticked', menu.open && menu.boxes.length === 6 && menu.boxes.filter((b) => b.endsWith('*')).join() === 'endf-b8.1*', JSON.stringify(menu));
+const menuTitles = await page.evaluate(() => [...document.querySelectorAll('#library-menu .form-check')].map((d) => d.getAttribute('title') ?? ''));
+step('each library in the dropdown shows its citation on hover', menuTitles.length === 6 && menuTitles.every((t) => /Cite.*doi:10\./.test(t)), menuTitles[0]);
 await page.keyboard.press('Escape');
 step('Escape closes the dropdown', await page.evaluate(() => document.getElementById('library-menu').classList.contains('d-none')));
+
+const cited = () => page.evaluate(() => [...document.querySelectorAll('#cite-list .cite-entry')].map((li) => `${li.dataset.library}${li.classList.contains('in-plot') ? '*' : ''}`));
+let c = await cited();
+step('the citation section lists all six libraries, none in the plot yet', c.length === 6 && c.every((x) => !x.endsWith('*')) && (await page.evaluate(() => document.querySelectorAll('#cite-list a[href^="https://doi.org/"]').length)) >= 6, c.join());
+const hashBefore = await page.evaluate(() => location.hash);
+await page.click('main > p.subtitle button[data-scroll-to=cite]');
+await page.waitForTimeout(600);
+step('the cite link scrolls to the section and keeps the URL hash', await page.evaluate((h) => location.hash === h && document.getElementById('cite').getBoundingClientRect().top < window.innerHeight, hashBefore));
+await page.evaluate(() => window.scrollTo(0, 0));
 
 await page.fill('.filter-input[data-column=element]', 'Li');
 await page.fill('.filter-input[data-column=nucleons]', '6');
@@ -91,6 +102,10 @@ await page.waitForFunction(() => document.getElementById('plot')?.data?.length =
 step('a ticked checkbox offers to remove the series', (await page.getAttribute('#rows tr[data-row] .row-select', 'title')) === 'Remove Li6 (n,t) ENDF/B-VIII.1 294 K from the plot');
 let p = await plot();
 step('ticking a row draws it at 294 K', p.names[0] === 'Li6 (n,t) ENDF/B-VIII.1 294 K' && p.lengths[0] > 100, JSON.stringify(p.names));
+c = await cited();
+step('a plotted library moves to the top of the citations, marked', c[0] === 'endf-b8.1*' && c.filter((x) => x.endsWith('*')).length === 1, c.join());
+const cellTitle = await page.getAttribute('#rows tr[data-row] td:nth-child(6)', 'title');
+step('a Library cell shows its citation on hover', cellTitle?.startsWith('ENDF/B-VIII.1. Cite: G.P.A. Nobre') && cellTitle.includes('doi:10.1016/j.nds.2026.04.001'), cellTitle);
 step('the legend shows for a single trace', await page.evaluate(() => document.getElementById('plot').layout.showlegend === true && !!document.querySelector('#plot .legend .traces')));
 
 // The temperature dropdown lists every published temperature, 294 K ticked.
@@ -185,6 +200,7 @@ const downloaded = await page.evaluate(() => new Promise((resolve) => {
   setTimeout(() => { URL.createObjectURL = orig; }, 0);
 }));
 const parsed = JSON.parse(downloaded);
+step('every downloaded series carries its library citations and terms', parsed.every((s) => s.citations.length === 2 && s.citations[0].doi === '10.1016/j.nds.2026.04.001' && s.citations.every((x) => x.reference) && s.terms), JSON.stringify(parsed[0].citations));
 step('the JSON download has one object per series with units, energies in eV', parsed.length === 4 && parsed.every((s) => s.energy_eV.length === s.xs.length && s.units) && parsed.some((s) => s.units === 'eV barn') && parsed.some((s) => s.temperature_K === 2500) && parsed[0].energy_eV[0] > 1e-6, `${parsed.length} series, first energy ${parsed[0].energy_eV[0]}`);
 
 const errorText = await page.textContent('#error');

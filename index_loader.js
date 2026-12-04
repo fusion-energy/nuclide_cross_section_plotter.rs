@@ -15,6 +15,9 @@ import { PHOTON_MTS } from './photon.js';
 
 export const KIND_NEUTRON = 0;
 export const KIND_PHOTON = 1;
+export const KIND_PHOTONUCLEAR = 2;
+/// The particle directory each kind is published under, by kind.
+export const PARTICLES = Object.freeze(['neutron', 'photon', 'photonuclear']);
 
 const LIBRARY_INDEX = new Map(LIBRARIES.map((l, i) => [l.id, i]));
 
@@ -30,7 +33,8 @@ function store(n, library, particle, dataVersion, temperatures) {
     a: new Uint16Array(n),
     meta: new Uint8Array(n),
     mt: new Uint16Array(n),
-    /// Bit i set when temperatures[i] is published for this row; 0 for photon.
+    /// Bit i set when temperatures[i] is published for this row; 0 for the
+    /// photon and photonuclear rows, which have no temperature.
     tmask: new Uint8Array(n),
     /// Index into `names`.
     name: new Uint32Array(n),
@@ -131,6 +135,52 @@ export function expandPhotonIndex(index) {
     }
   }
   return s;
+}
+
+/// Expand a photonuclear index.json into a store (no temperatures). One row
+/// per (nuclide, MT), as for neutrons, but the evaluations are not processed
+/// to temperatures.
+export function expandPhotonuclearIndex(index) {
+  checkIndex(index, 'photonuclear');
+  const lib = LIBRARY_INDEX.get(index.library);
+  const parsed = [];
+  const skipped = [];
+  for (const [name, entry] of Object.entries(index.nuclides)) {
+    const p = parseNuclide(name);
+    if (!p || p.a === 0) {
+      skipped.push(name);
+      continue;
+    }
+    parsed.push({ name, ...p, mts: entry.mts });
+  }
+  parsed.sort((x, y) => x.z - y.z || x.a - y.a || x.meta - y.meta);
+  const n = parsed.reduce((sum, p) => sum + p.mts.length, 0);
+  const s = store(n, index.library, 'photonuclear', index.data_version ?? null, []);
+  s.skipped = skipped;
+  let row = 0;
+  for (const p of parsed) {
+    const nameIndex = s.names.push(p.name) - 1;
+    for (const mt of [...p.mts].sort((x, y) => x - y)) {
+      s.lib[row] = lib;
+      s.kind[row] = KIND_PHOTONUCLEAR;
+      s.z[row] = p.z;
+      s.a[row] = p.a;
+      s.meta[row] = p.meta;
+      s.mt[row] = mt;
+      s.tmask[row] = 0;
+      s.name[row] = nameIndex;
+      row++;
+    }
+  }
+  return s;
+}
+
+/// Expand an index.json of any particle into a store.
+export function expandIndex(index, particle) {
+  if (particle === 'neutron') return expandNeutronIndex(index);
+  if (particle === 'photon') return expandPhotonIndex(index);
+  if (particle === 'photonuclear') return expandPhotonuclearIndex(index);
+  throw new Error(`unknown particle ${particle}`);
 }
 
 /// Concatenate stores into one. `temperatures` must agree where present; the

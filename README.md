@@ -4,8 +4,8 @@ The source of the Nuclide Cross Section Plotter hosted on [xsplot.com](https://x
 
 [Direct link to the web app](https://fusion-energy.github.io/nuclide_cross_section_plotter.rs/index.html)
 
-Search every published neutron and photon reaction across six nuclear data
-libraries and temperatures, compare libraries and temperatures on one plot,
+Search every published neutron, photon and photonuclear reaction across six
+nuclear data libraries and temperatures, compare libraries and temperatures on one plot,
 and download the data. Each table row is one nuclide, reaction, library and
 temperature. The Library and Temperature columns are filtered with dropdowns
 of checkboxes; the temperature dropdown lists all seven published
@@ -41,6 +41,18 @@ FENDL-3.2d. Temperatures: 250, 294, 600, 900, 1200 and 2500 K, plus the
 unbroadened 0 K grid where only elastic scattering is published. Photon
 cross sections (coherent, incoherent, photoelectric and pair production) are
 per element and have no temperature.
+
+Photonuclear cross sections ((gamma,n), (gamma,2n), (gamma,p) and the rest)
+are TENDL-2025's and TENDL-2017's gamma evaluations, per nuclide, from
+`photonuclear/index.json` and each nuclide's `photonuclear.arrow`. They are not
+processed to a temperature or a common grid: each reaction keeps the
+evaluation's own energy points and ENDF interpolation laws, so the page draws
+each interval along its law (24 points between each pair; a coarse
+linear-linear tabulation is curved on log axes) and downloads the evaluated
+points with their laws (`interpolation` in the JSON, `interpolation_law` in the
+CSV). The MT numbers follow ENDF-6 for an incident photon: MT 4 is (gamma,n),
+MT 50 to 91 that neutron leaving the residual in each level, MT 102 is
+(gamma,gamma). The whole file is fetched once per nuclide (72 kB for Fe56).
 
 ## Cite the nuclear data
 
@@ -97,6 +109,7 @@ so any plot you make can be shared the same way.
 - `ranges.js`, `libraries.js`, `mt_names.js`: shared with [materials_for_mc_online](https://github.com/shimwell/materials_for_mc_online)
 - `citations.js`, `nuclear-data.bib`: what to cite for each library, its terms, and the BibTeX; the same in every xsplot.com plotter
 - `elements.js`, `photon.js`: element symbols and photon reaction names
+- `photonuclear.js`: photonuclear reaction names, decoding, and drawing along ENDF interpolation laws
 - `tests/`: Node unit tests and a Playwright end-to-end run against fixture data
 
 ## Running locally

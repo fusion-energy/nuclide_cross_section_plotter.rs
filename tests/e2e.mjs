@@ -2,7 +2,8 @@
 //
 // The data host is routed to tests/fixtures (see fixture_fetch.mjs): every
 // library's `latest.json`, `index.json` for ENDF/B-VIII.1 (Li6 and Li7 only,
-// H for photons), and Li6's Arrow files, with `Range` honoured (206) the way
+// H for photons) and TENDL-2025 (Fe56 only, neutron and photonuclear), Li6's
+// Arrow files and Fe56's photonuclear.arrow, with `Range` honoured (206) the way
 // the real origin does it. With `--no-range` every
 // request is answered whole with a 200, the case of a proxy that strips the
 // header, and the same steps must still pass. Everything else the page loads
@@ -202,6 +203,34 @@ const downloaded = await page.evaluate(() => new Promise((resolve) => {
 const parsed = JSON.parse(downloaded);
 step('every downloaded series carries its library citations and terms', parsed.every((s) => s.citations.length === 2 && s.citations[0].doi === '10.1016/j.nds.2026.04.001' && s.citations.every((x) => x.reference) && s.terms), JSON.stringify(parsed[0].citations));
 step('the JSON download has one object per series with units, energies in eV', parsed.length === 4 && parsed.every((s) => s.energy_eV.length === s.xs.length && s.units) && parsed.some((s) => s.units === 'eV barn') && parsed.some((s) => s.temperature_K === 2500) && parsed[0].energy_eV[0] > 1e-6, `${parsed.length} series, first energy ${parsed[0].energy_eV[0]}`);
+
+// Photonuclear: TENDL-2025's index is fixtured for Fe56 only, with its
+// published photonuclear.arrow. A fresh load: a hash change alone would keep
+// the filters typed above.
+await page.goto('about:blank');
+await page.goto(`${url}index.html#l=tendl-2025`, { waitUntil: 'load' });
+await page.waitForFunction(() => document.getElementById('busy').classList.contains('d-none') && document.querySelectorAll('#rows tr[data-row]').length > 0, null, { timeout: 60000 });
+await page.fill('.filter-input[data-column=reaction]', 'gamma,2n');
+await waitForRow('(gamma,2n) 16');
+step('a photonuclear reaction is listed by nuclide, without a temperature', (await rows())[0] === 'Fe 56 (gamma,2n) 16 TENDL-2025 —', (await rows())[0]);
+await page.check('#rows tr[data-row] .row-select');
+await page.waitForFunction(() => document.getElementById('plot')?.data?.length === 1, null, { timeout: 60000 });
+p = await plot();
+step('it plots along its interpolation law, not as straight lines between its 8 points', p.names[0] === 'Fe56 (gamma,2n) TENDL-2025' && p.lengths[0] > 8 * 10, `${p.names[0]}, ${p.lengths[0]} drawn points`);
+await page.waitForTimeout(300);
+const pnHash = await page.evaluate(() => location.hash);
+step('the URL names the photonuclear row without a temperature', pnHash.includes('s=tendl-2025:Fe56::16'), pnHash);
+await page.goto(`${url}index.html${pnHash}`, { waitUntil: 'load' });
+await page.waitForFunction(() => document.getElementById('plot')?.data?.length === 1, null, { timeout: 60000 });
+p = await plot();
+step('reloading restores the photonuclear series, not neutron Fe56 MT 16', p.names[0] === 'Fe56 (gamma,2n) TENDL-2025', p.names[0]);
+const pnDownload = JSON.parse(await page.evaluate(() => new Promise((resolve) => {
+  const orig = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = (blob) => { blob.text().then(resolve); return orig(blob); };
+  document.getElementById('download-json').click();
+  setTimeout(() => { URL.createObjectURL = orig; }, 0);
+})));
+step('the download is the evaluated points with their interpolation laws', pnDownload.length === 1 && pnDownload[0].particle === 'photonuclear' && pnDownload[0].energy_eV.length === 8 && pnDownload[0].interpolation?.laws.join() === '2' && pnDownload[0].interpolation.breakpoints.join() === '8', JSON.stringify({ particle: pnDownload[0].particle, n: pnDownload[0].energy_eV.length, interpolation: pnDownload[0].interpolation }));
 
 const errorText = await page.textContent('#error');
 step('no error is shown', errorText.trim() === '', errorText.trim());

@@ -28,8 +28,8 @@ test('each JSON series carries its library citations and terms', () => {
 
 test('every CSV row ends with the DOI links of its library', () => {
   const lines = seriesToCsv(series).trimEnd().split('\n');
-  assert.equal(lines[0], 'nuclide,library,particle,mt,reaction,temperature_K,units,energy_eV,xs,cite');
+  assert.equal(lines[0], 'nuclide,library,particle,mt,reaction,temperature_K,units,energy_eV,xs,interpolation_law,cite');
   assert.equal(lines.length, 4);
-  assert.equal(lines[1], 'Fe56,jendl-5.0,neutron,16,"(n,2n)",294,barn,10000000,0.1,https://doi.org/10.1080/00223131.2022.2141903');
-  assert.equal(lines[3], 'Pb,endf-b8.1,photon,502,"(gamma,coherent)",,barn,1000,5,https://doi.org/10.1016/j.nds.2026.04.001 https://doi.org/10.11578/endf/2571019');
+  assert.equal(lines[1], 'Fe56,jendl-5.0,neutron,16,"(n,2n)",294,barn,10000000,0.1,,https://doi.org/10.1080/00223131.2022.2141903');
+  assert.equal(lines[3], 'Pb,endf-b8.1,photon,502,"(gamma,coherent)",,barn,1000,5,,https://doi.org/10.1016/j.nds.2026.04.001 https://doi.org/10.11578/endf/2571019');
 });

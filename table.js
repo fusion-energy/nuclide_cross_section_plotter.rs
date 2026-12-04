@@ -10,7 +10,8 @@
 // holds one entry per (nuclide, reaction, library) with a bit mask of its
 // temperatures, and the temperature axis is expanded while filtering rather
 // than stored, so a row is a packed integer: store index shifted left by 3,
-// plus the temperature bit (7 meaning none, for photon rows). The decision is
+// plus the temperature bit (7 meaning none, for photon and photonuclear rows,
+// which have no temperature). The decision is
 // made once per distinct value (a few hundred per column) and then applied as
 // a lookup, so a pass over half a million entries is a tight loop over small
 // integers.
@@ -19,11 +20,12 @@ import { ATOMIC_SYMBOL, nucleonsLabel } from './elements.js';
 import { LIBRARIES } from './libraries.js';
 import { MT_NAMES } from './mt_names.js';
 import { PHOTON_MTS } from './photon.js';
-import { KIND_PHOTON } from './index_loader.js';
+import { photonuclearReactionName } from './photonuclear.js';
+import { KIND_NEUTRON, KIND_PHOTON, KIND_PHOTONUCLEAR } from './index_loader.js';
 
 export const COLUMNS = ['element', 'nucleons', 'reaction', 'mt', 'library', 'temperature'];
 
-/// The temperature bit of a row with no temperature (photon).
+/// The temperature bit of a row with no temperature (photon, photonuclear).
 export const NO_TEMPERATURE = 7;
 
 /// Pack and unpack a table row.
@@ -34,23 +36,28 @@ export const rowBit = (packed) => packed & 7;
 /// The Kelvin number in a label: "294K" -> 294.
 export const kelvinOf = (label) => parseFloat(label);
 
-/// How a temperature cell reads: "294 K", or an em dash for a photon row.
+/// How a temperature cell reads: "294 K", or an em dash for a row with none.
 export function temperatureLabel(store, bit) {
   if (bit === NO_TEMPERATURE) return '\u2014';
   const label = store.temperatures[bit];
   return label ? label.replace(/K$/, ' K') : '';
 }
 
-/// The reaction name shown for a row: `(n,2n)`, `(gamma,coherent)`, or `MT 999`.
+/// The reaction name shown for a row: `(n,2n)`, `(gamma,coherent)`,
+/// `(gamma,2n)`, or `MT 999`.
 export function reactionName(mt, kind) {
   if (kind === KIND_PHOTON) return PHOTON_MTS[mt]?.name ?? `MT ${mt}`;
+  if (kind === KIND_PHOTONUCLEAR) return photonuclearReactionName(mt);
   return MT_NAMES[mt] ?? `MT ${mt}`;
 }
 
 /// Key of the nucleons column: mass number and metastable state together.
 const nucleonsKey = (a, meta) => a * 16 + meta;
-/// Key of the reaction column: MT, with photon MTs kept apart from neutron ones.
-const reactionKey = (mt, kind) => mt + (kind === KIND_PHOTON ? 65536 : 0);
+/// Key of the reaction column: MT, with each kind's MTs kept apart (photonuclear
+/// MT 16 is not neutron MT 16).
+const reactionKey = (mt, kind) => mt + kind * 65536;
+/// Size of an array indexed by reaction key.
+const REACTION_KEYS = 3 * 65536;
 
 /// Per-column dictionaries of the values present in a store: key -> lowercased
 /// text, plus a rank for sorting.
@@ -70,7 +77,7 @@ export function buildDictionaries(store) {
   // Photon rows have no mass number and no nucleons text, so any term typed
   // in that box hides them; they are found through Element or Reaction.
   for (const k of seen.nucleons) dict.nucleons.set(k, nucleonsLabel(k >> 4, k & 15).replace(' ', '').toLowerCase());
-  for (const k of seen.reaction) dict.reaction.set(k, reactionText(reactionName(k & 65535, k >= 65536 ? KIND_PHOTON : 0)));
+  for (const k of seen.reaction) dict.reaction.set(k, reactionText(reactionName(k & 65535, k >> 16)));
   for (const mt of seen.mt) dict.mt.set(mt, String(mt));
   for (const lib of seen.library) dict.library.set(lib, `${LIBRARIES[lib].label} ${LIBRARIES[lib].id}`.toLowerCase());
   // Temperature text is the bare Kelvin number, so "294" is an exact match and
@@ -83,7 +90,7 @@ export function buildDictionaries(store) {
   const rank = {};
   const alphabetical = (m) => [...m.entries()].sort((x, y) => (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0)).map(([k]) => k);
   rank.element = rankArray(alphabetical(dict.element), 256);
-  rank.reaction = rankArray(alphabetical(dict.reaction), 131072);
+  rank.reaction = rankArray(alphabetical(dict.reaction), REACTION_KEYS);
   rank.nucleons = null; // numeric on the key itself
   rank.mt = null;
   rank.library = null;
@@ -148,7 +155,7 @@ export function allowedKeys(dictionary, term) {
 /// `terms` maps column name to the text typed (empty or missing means no
 /// filter). `enabledLibs` is a Uint8Array over LIBRARIES. Each store entry
 /// becomes one row per temperature it publishes that the temperature filter
-/// admits; a photon entry becomes one row with no temperature. The
+/// admits; a photon or photonuclear entry becomes one row with no temperature. The
 /// temperature filter is `temperatureMask` (bits over `store.temperatures`)
 /// when given, else the text in `terms.temperature`.
 export function filterRows(store, dictionaries, terms, enabledLibs, temperatureMask = null) {
@@ -157,7 +164,7 @@ export function filterRows(store, dictionaries, terms, enabledLibs, temperatureM
   for (const col of COLUMNS) {
     const term = terms[col];
     if (!term || !term.trim()) continue;
-    const size = col === 'element' ? 256 : col === 'nucleons' ? 65536 * 16 : col === 'reaction' ? 131072 : col === 'mt' ? 65536 : 8;
+    const size = col === 'element' ? 256 : col === 'nucleons' ? 65536 * 16 : col === 'reaction' ? REACTION_KEYS : col === 'mt' ? 65536 : 8;
     const a = new Uint8Array(size);
     const keys = col === 'reaction' ? allowedReactionKeys(dict[col], term) : allowedKeys(dict[col], term);
     for (const k of keys) a[k] = 1;
@@ -182,7 +189,7 @@ export function filterRows(store, dictionaries, terms, enabledLibs, temperatureM
     if (ar && !ar[reactionKey(mt[i], kind[i])]) continue;
     if (am && !am[mt[i]]) continue;
     if (al && !al[lib[i]]) continue;
-    if (kind[i] === KIND_PHOTON) {
+    if (kind[i] !== KIND_NEUTRON) {
       out[n++] = packRow(i, NO_TEMPERATURE);
       continue;
     }
@@ -226,7 +233,9 @@ export function paginate(indices, page, limit) {
 }
 
 /// The stable id of a packed row: `endf-b8.1/Fe56/16/294K`, or
-/// `endf-b8.1/Fe/502` for a photon row.
+/// `endf-b8.1/Fe/502` for a photon row, `tendl-2025/Fe56/16` for a
+/// photonuclear one. A neutron row always names its temperature, so the two
+/// without one never collide with it.
 export function rowId(store, packed) {
   const i = rowIndex(packed);
   const bit = rowBit(packed);
@@ -235,7 +244,7 @@ export function rowId(store, packed) {
 }
 
 /// Parse a row id back into its parts, or null. `temperature` is null for a
-/// photon row.
+/// photon or photonuclear row.
 export function parseRowId(id) {
   const m = /^([a-z0-9.-]+)\/([A-Za-z0-9_]+)\/(\d+)(?:\/(\d+(?:\.\d+)?K))?$/.exec(id);
   if (!m) return null;

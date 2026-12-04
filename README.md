@@ -54,6 +54,15 @@ CSV). The MT numbers follow ENDF-6 for an incident photon: MT 4 is (gamma,n),
 MT 50 to 91 that neutron leaving the residual in each level, MT 102 is
 (gamma,gamma). The whole file is fetched once per nuclide (72 kB for Fe56).
 
+Both kinds are spelled `(gamma,...)`, and no library here publishes both, so
+the page keeps them apart where a reader would otherwise take a missing
+reaction for two libraries disagreeing: a photo-atomic row reads
+`atomic (element)` in the Nucleons column, every photon-induced curve's name
+ends in `photo-atomic` or `photonuclear`, and while one is drawn a note under
+the plot says the two are different processes and which libraries publish
+which. Example [9] draws them together: iron's photonuclear absorption peaks
+near 18 MeV at about 3% of its photo-atomic total.
+
 ## Cite the nuclear data
 
 Every cross section the page draws comes from an evaluated nuclear data

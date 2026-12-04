@@ -2,7 +2,7 @@
 // the plot. All decoding happens in worker.js; this file owns the DOM.
 
 import { LIBRARIES, libraryLabel } from './libraries.js';
-import { mergeStores, KIND_NEUTRON, KIND_PHOTON, PARTICLES } from './index_loader.js';
+import { mergeStores, KIND_NEUTRON, KIND_PHOTON, KIND_PHOTONUCLEAR, PARTICLES } from './index_loader.js';
 import { drawnCurve } from './photonuclear.js';
 import {
   buildDictionaries, filterRows, sortRows, paginate, rowId, parseRowId, reactionName,
@@ -201,7 +201,7 @@ function renderTable() {
     html.push(`<tr data-row="${packed}">
       <td><input class="form-check-input row-select" type="checkbox" data-id="${id}"${checked} title="${hint}" aria-label="${hint}"></td>
       <td>${ATOMIC_SYMBOL[merged.z[i]]}</td>
-      <td class="mono">${photon ? '<span class="text-secondary">photon</span>' : nucleonsLabel(merged.a[i], merged.meta[i])}</td>
+      <td class="mono">${photon ? '<span class="text-secondary">atomic (element)</span>' : nucleonsLabel(merged.a[i], merged.meta[i])}</td>
       <td>${reactionName(merged.mt[i], merged.kind[i])}</td>
       <td class="mono">${merged.mt[i]}</td>
       <td title="${attr(citeTitle(LIBRARIES[merged.lib[i]].id))}">${libraryLabel(LIBRARIES[merged.lib[i]].id)}</td>
@@ -232,10 +232,31 @@ function renderPagination({ page, pages }) {
 
 // --- selection and plot ------------------------------------------------------------
 
+/// What a photon-induced series is, said in its name: both kinds are spelled
+/// `(gamma,...)`, and without it a photo-atomic and a photonuclear curve look
+/// like two libraries disagreeing about one quantity.
+const KIND_SUFFIX = { [KIND_PHOTON]: ' · photo-atomic', [KIND_PHOTONUCLEAR]: ' · photonuclear' };
+
 function seriesName(f) {
   const t = f.temperature ? ` ${f.temperature.replace(/K$/, ' K')}` : '';
-  return `${f.name} ${reactionName(f.mt, f.kind)} ${libraryLabel(f.library)}${t}`;
+  return `${f.name} ${reactionName(f.mt, f.kind)} ${libraryLabel(f.library)}${t}${KIND_SUFFIX[f.kind] ?? ''}`;
 }
+
+/// The libraries publishing a kind of data, as a phrase: "ENDF/B-VIII.1,
+/// JENDL-5.0 and FENDL-3.2d".
+function librariesWith(flag) {
+  const labels = LIBRARIES.filter((l) => l[flag]).map((l) => l.label);
+  return labels.length > 1 ? `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}` : labels.join('');
+}
+
+/// Under the plot whenever a photon-induced series is drawn: the two kinds are
+/// different processes, and no library here publishes both, so a reaction
+/// missing from a library is not that library disagreeing with another.
+const PHOTON_NOTE = 'Photo-atomic cross sections (per element: coherent and incoherent scattering, '
+  + 'the photoelectric effect, pair production) and photonuclear ones (per nuclide: (gamma,n), '
+  + '(gamma,2n), (gamma,p) and the rest) are different processes, and the photonuclear ones are '
+  + `far smaller. ${librariesWith('photon')} publish photo-atomic data and ${librariesWith('photonuclear')} `
+  + 'publish photonuclear data, so a photon reaction missing from one library is not a disagreement between them.';
 
 /// The rows the current selection calls for, once their facts are known.
 function wantedSeries() {
@@ -295,6 +316,9 @@ function drawPlot(wanted) {
     });
   }
   if (errors.length) showError([...new Set(errors)].join('\n')); else clearError();
+  const note = $('photon-note');
+  note.textContent = PHOTON_NOTE;
+  note.classList.toggle('d-none', !drawn.some((d) => d.meta.kind !== KIND_NEUTRON));
   const { data, layout, config } = buildFigure(drawn, { xLog: state.xLog, yLog: state.yLog, energyUnit: state.energyUnit });
   Plotly.react('plot', data, layout, config);
   currentSeries = drawn;

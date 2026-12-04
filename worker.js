@@ -7,15 +7,19 @@
 //
 //   in  {type: 'load_index', requestId, library, particle}
 //   out {type: 'index', requestId, store}
-//   in  {type: 'series', requestId, items: [{key, library, name, mt, temperature, photon}]}
-//   out {type: 'series', requestId, results: [{key, energy, xs, label, threshold, dataVersion} | {key, error}]}
+//   in  {type: 'series', requestId, items: [{key, library, name, mt, temperature, particle}]}
+//   out {type: 'series', requestId, results: [{key, energy, xs, label, threshold, dataVersion,
+//        breakpoints, interpolation} | {key, error}]}
+// `particle` is 'neutron', 'photon' or 'photonuclear'. Only photonuclear results
+// carry `breakpoints` and `interpolation`: their energy and xs are the evaluated
+// points, to be joined by the evaluation's interpolation laws.
 //   out {type: 'error', requestId, error}
 // A single {type: 'ready'} is posted once the libraries have loaded.
 
 import { arrow, lz4Decompress } from './deps.browser.js';
 import { createArrowDecoder } from './arrow.js';
 import { createEngine } from './engine.js';
-import { expandNeutronIndex, expandPhotonIndex } from './index_loader.js';
+import { expandIndex } from './index_loader.js';
 
 const decoder = createArrowDecoder(arrow, lz4Decompress);
 const engine = createEngine({ decoder });
@@ -24,14 +28,21 @@ const STORE_COLUMNS = ['lib', 'kind', 'z', 'a', 'meta', 'mt', 'tmask', 'name'];
 
 async function loadIndex(library, particle) {
   const index = await engine.loadIndex(library, particle);
-  return particle === 'neutron' ? expandNeutronIndex(index) : expandPhotonIndex(index);
+  return expandIndex(index, particle);
 }
 
 async function oneSeries(item) {
   try {
-    if (item.photon) {
+    if (item.particle === 'photon') {
       const s = await engine.photonSeries(item.library, item.name, item.mt);
       return { key: item.key, energy: s.energy.slice(), xs: s.xs.slice(), threshold: 0, dataVersion: s.dataVersion };
+    }
+    if (item.particle === 'photonuclear') {
+      const s = await engine.photonuclearSeries(item.library, item.name, item.mt);
+      return {
+        key: item.key, energy: s.energy.slice(), xs: s.xs.slice(), threshold: 0, dataVersion: s.dataVersion,
+        breakpoints: [...s.breakpoints], interpolation: [...s.interpolation],
+      };
     }
     const s = await engine.series(item.library, item.name, item.mt, item.temperature);
     // Copies, not the engine's own views: the engine keeps its arrays for the

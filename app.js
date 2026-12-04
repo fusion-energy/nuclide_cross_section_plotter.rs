@@ -2,7 +2,8 @@
 // the plot. All decoding happens in worker.js; this file owns the DOM.
 
 import { LIBRARIES, libraryLabel } from './libraries.js';
-import { mergeStores, KIND_PHOTON } from './index_loader.js';
+import { mergeStores, KIND_NEUTRON, KIND_PHOTON, PARTICLES } from './index_loader.js';
+import { drawnCurve } from './photonuclear.js';
 import {
   buildDictionaries, filterRows, sortRows, paginate, rowId, parseRowId, reactionName,
   rowIndex, rowBit, temperatureLabel, NO_TEMPERATURE,
@@ -119,13 +120,14 @@ function loadEnabledLibraries() {
     if (!state.libraries.has(lib.id)) continue;
     loadStore(lib.id, 'neutron');
     if (lib.photon) loadStore(lib.id, 'photon');
+    if (lib.photonuclear) loadStore(lib.id, 'photonuclear');
   }
 }
 
 function rebuildStore() {
   const ordered = [];
   for (const lib of LIBRARIES) {
-    for (const particle of ['neutron', 'photon']) {
+    for (const particle of PARTICLES) {
       const s = stores.get(`${lib.id}/${particle}`);
       if (s) ordered.push(s);
     }
@@ -146,6 +148,9 @@ function resolveRowFacts() {
   for (let i = 0; i < merged.n && wanted.size; i++) {
     for (const [id, p] of wanted) {
       if (merged.mt[i] !== p.mt || LIBRARIES[merged.lib[i]].id !== p.library || merged.names[merged.name[i]] !== p.name) continue;
+      // An id without a temperature is a photon or photonuclear row; the
+      // neutron row of the same nuclide and MT always has one.
+      if (!p.temperature && merged.kind[i] === KIND_NEUTRON) continue;
       const bit = p.temperature ? merged.temperatures.indexOf(p.temperature) : NO_TEMPERATURE;
       if (bit < 0 || (bit !== NO_TEMPERATURE && !(merged.tmask[i] & (1 << bit)))) continue;
       rowFacts.set(id, factsOfRow(i, bit));
@@ -248,7 +253,7 @@ async function updatePlot() {
   const missing = wanted.filter((w) => !seriesCache.has(keyOf(w)) && !seriesErrors.has(keyOf(w)));
   if (missing.length) {
     const items = missing.map((w) => ({
-      key: keyOf(w), library: w.f.library, name: w.f.name, mt: w.f.mt, temperature: w.temperature, photon: w.f.kind === KIND_PHOTON,
+      key: keyOf(w), library: w.f.library, name: w.f.name, mt: w.f.mt, temperature: w.temperature, particle: PARTICLES[w.f.kind],
     }));
     busy(true, `Fetching ${items.length} cross section${items.length === 1 ? '' : 's'}...`);
     const request = ask('series', { items });
@@ -280,9 +285,13 @@ function drawPlot(wanted) {
       continue;
     }
     if (!slots.has(key)) slots.set(key, slots.size);
+    // A photonuclear series is the evaluated points; it is drawn along the
+    // evaluation's interpolation laws, computed once per series.
+    if (s.interpolation && !s.curve) s.curve = drawnCurve(s.energy, s.xs, s.breakpoints, s.interpolation);
+    const line = s.curve ?? s;
     drawn.push({
-      key, slot: slots.get(key), name: seriesName(w.f), energy: s.energy, xs: s.xs, mt: w.f.mt,
-      meta: { ...w.f },
+      key, slot: slots.get(key), name: seriesName(w.f), energy: line.energy, xs: line.xs, mt: w.f.mt,
+      meta: { ...w.f }, evaluated: s,
     });
   }
   if (errors.length) showError([...new Set(errors)].join('\n')); else clearError();
@@ -302,16 +311,20 @@ function renderCitations(drawn) {
 }
 
 function exportSeries() {
+  // The data as published, not the drawn line: a photonuclear series is its
+  // evaluated points with their interpolation laws.
   return currentSeries.map((d) => ({
     nuclide: d.meta.name,
     library: d.meta.library,
-    particle: d.meta.kind === KIND_PHOTON ? 'photon' : 'neutron',
+    particle: PARTICLES[d.meta.kind],
     mt: d.meta.mt,
     reaction: reactionName(d.meta.mt, d.meta.kind),
     temperature: d.meta.temperature,
     units: isEnergyRelease(d.meta.mt) ? 'eV barn' : 'barn',
-    energy: d.energy,
-    xs: d.xs,
+    energy: d.evaluated.energy,
+    xs: d.evaluated.xs,
+    breakpoints: d.evaluated.breakpoints ?? null,
+    interpolation: d.evaluated.interpolation ?? null,
   }));
 }
 

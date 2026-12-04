@@ -10,7 +10,9 @@
 // streams with `ranges.js` and decoded by `arrow.js`.
 //
 // Photon data has no index and no temperature: `element.arrow` is fetched
-// whole once per element.
+// whole once per element. Photonuclear data likewise: `photonuclear.arrow`,
+// every MT of a nuclide on its own grid, is fetched whole once per nuclide
+// (72 kB for TENDL-2025's Fe56).
 //
 // Each library is published as immutable releases under
 // `<library>/<release>/`; `<library>/latest.json` names the current one. It is
@@ -23,6 +25,7 @@
 import { reactionRanges, energyRanges, coalesce, rangeHeader, EOS } from './ranges.js';
 import { reactionSeries, energyGrid } from './arrow.js';
 import { PHOTON_MTS } from './photon.js';
+import { decodePhotonuclear } from './photonuclear.js';
 import { LIBRARIES } from './libraries.js';
 
 export const ORIGIN = 'https://yamc-data.xsplot.com';
@@ -47,6 +50,8 @@ export function createEngine({ origin = ORIGIN, fetchImpl = fetch, decoder }) {
   const releases = new Map();
   /// Per-(library, element) decoded photon data, likewise.
   const elements = new Map();
+  /// Per-(library, nuclide) decoded photonuclear data, likewise.
+  const photonuclear = new Map();
   /// Once a ranged request has come back as a whole object, something between
   /// here and the bucket strips `Range`; every later fetch asks for whole
   /// files so a plan of several spans does not download the file repeatedly.
@@ -355,6 +360,41 @@ export function createEngine({ origin = ORIGIN, fetchImpl = fetch, decoder }) {
     return { mt: Number(mt), energy: data.energy, xs, dataVersion: data.dataVersion };
   }
 
+  // --- photonuclear ---------------------------------------------------------
+
+  function ensurePhotonuclear(library, name) {
+    checkLibrary(library);
+    const key = `${library}/${name}`;
+    if (!photonuclear.has(key)) {
+      photonuclear.set(key, loadPhotonuclear(library, name).catch((err) => {
+        photonuclear.delete(key);
+        throw err;
+      }));
+    }
+    return photonuclear.get(key);
+  }
+
+  async function loadPhotonuclear(library, name) {
+    const release = await ensureRelease(library);
+    const [version, got] = await Promise.all([
+      fetchVersion(library, release, 'photonuclear', name),
+      fetchBytes(url(library, release, 'photonuclear', name, 'photonuclear.arrow')),
+    ]);
+    if (version.particle !== 'photonuclear' || version.library !== library) {
+      throw new Error(`${library} ${name}: version.json describes ${version.particle} data from ${version.library}`);
+    }
+    return { dataVersion: version.data_version ?? null, byMt: decodePhotonuclear(decoder, got.bytes, name) };
+  }
+
+  /// One photonuclear reaction of one nuclide, as evaluated:
+  /// `{mt, energy, xs, breakpoints, interpolation, dataVersion}`.
+  async function photonuclearSeries(library, name, mt) {
+    const data = await ensurePhotonuclear(library, name);
+    const s = data.byMt.get(Number(mt));
+    if (!s) throw new Error(`${name} in ${library} has no photonuclear MT ${mt}`);
+    return { ...s, dataVersion: data.dataVersion };
+  }
+
   // --- index ---------------------------------------------------------------
 
   /// The published index.json of one library and particle, parsed.
@@ -368,7 +408,7 @@ export function createEngine({ origin = ORIGIN, fetchImpl = fetch, decoder }) {
   }
 
   return {
-    series, photonSeries, loadIndex, ensureNuclide, ensureRelease, temperaturesOf,
+    series, photonSeries, photonuclearSeries, loadIndex, ensureNuclide, ensureRelease, temperaturesOf,
     get rangesStripped() { return rangesStripped; },
   };
 }

@@ -1,0 +1,9 @@
+{
+  "converter": "yani-python 0.27.0 (core 4c80343ae30d57e33b2b1c8bb99f53338ac36f4e)",
+  "created_utc": "2026-11-15T06:05:41Z",
+  "data_version": "2026-11-14",
+  "format_version": 2,
+  "library": "tendl-2025",
+  "particle": "photonuclear",
+  "scope": "evaluated"
+}

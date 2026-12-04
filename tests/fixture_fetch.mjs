@@ -24,7 +24,8 @@ export function fixtureLatest(library, overrides = {}) {
 
 /// Map a host path to a fixture path, or `{latest}` for a library's pointer:
 /// `/<lib>/<release>/neutron/Li6.arrow/energy.arrow` -> `fixtures/Li6.arrow/energy.arrow`;
-/// photon `H.arrow` -> `H.photon.arrow`; `/<lib>/<release>/<particle>/index.json`
+/// photon `H.arrow` -> `H.photon.arrow`, photonuclear `Fe56.arrow` ->
+/// `Fe56.photonuclear.arrow`; `/<lib>/<release>/<particle>/index.json`
 /// -> `fixtures/index/<lib>/<particle>/index.json`. A release other than
 /// FIXTURE_RELEASE is not on the host.
 export function fixturePath(pathname) {
@@ -32,7 +33,7 @@ export function fixturePath(pathname) {
   if (release === 'latest.json' && particle === undefined) return { latest: library };
   if (release !== FIXTURE_RELEASE) return null;
   if (dir === 'index.json' && file === undefined) return `${FIX}index/${library}/${particle}/index.json`;
-  const stem = particle === 'photon' ? dir.replace(/\.arrow$/, '.photon.arrow') : dir;
+  const stem = particle === 'neutron' ? dir : dir.replace(/\.arrow$/, `.${particle}.arrow`);
   return `${FIX}${stem}/${file}`;
 }
 

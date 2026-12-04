@@ -107,6 +107,8 @@ c = await cited();
 step('a plotted library moves to the top of the citations, marked', c[0] === 'endf-b8.1*' && c.filter((x) => x.endsWith('*')).length === 1, c.join());
 const cellTitle = await page.getAttribute('#rows tr[data-row] td:nth-child(6)', 'title');
 step('a Library cell shows its citation on hover', cellTitle?.startsWith('ENDF/B-VIII.1. Cite: G.P.A. Nobre') && cellTitle.includes('doi:10.1016/j.nds.2026.04.001'), cellTitle);
+const photonNote = () => page.evaluate(() => { const n = document.getElementById('photon-note'); return n.classList.contains('d-none') ? null : n.textContent; });
+step('no photon note while only neutron data is drawn', (await photonNote()) === null);
 step('the legend shows for a single trace', await page.evaluate(() => document.getElementById('plot').layout.showlegend === true && !!document.querySelector('#plot .legend .traces')));
 
 // The temperature dropdown lists every published temperature, 294 K ticked.
@@ -172,14 +174,16 @@ await page.fill('.filter-input[data-column=nucleons]', '');
 await page.fill('.filter-input[data-column=mt]', '');
 await page.fill('.filter-input[data-column=reaction]', 'g,coh');
 await waitForRow('(gamma,coherent) 502');
-step('photon reactions read and type as gamma, not a symbol', (await rows())[0].includes('H photon (gamma,coherent) 502') && !(await rows())[0].includes('γ'), (await rows())[0]);
+step('photon reactions read and type as gamma, not a symbol', (await rows())[0].includes('H atomic (element) (gamma,coherent) 502') && !(await rows())[0].includes('γ'), (await rows())[0]);
 await page.fill('.filter-input[data-column=reaction]', '');
 await page.fill('.filter-input[data-column=mt]', '502');
 await waitForRow('(gamma,coherent) 502');
 await page.check('#rows tr[data-row] .row-select');
 await page.waitForFunction(() => document.getElementById('plot')?.data?.length === 4, null, { timeout: 60000 });
 p = await plot();
-step('a photon reaction plots without a temperature', p.names[3] === 'H (gamma,coherent) ENDF/B-VIII.1' && (await rows())[0].endsWith('\u2014'), `${p.names[3]} | ${(await rows())[0]}`);
+step('a photon reaction plots without a temperature, named photo-atomic', p.names[3] === 'H (gamma,coherent) ENDF/B-VIII.1 · photo-atomic' && (await rows())[0].endsWith('\u2014'), `${p.names[3]} | ${(await rows())[0]}`);
+const note = await photonNote();
+step('a photon curve brings the note that photo-atomic and photonuclear data differ, naming who publishes which', note?.includes('ENDF/B-VIII.1, JENDL-5.0 and FENDL-3.2d publish photo-atomic data') && note.includes('TENDL-2025 and TENDL-2017 publish photonuclear data') && note.includes('not a disagreement'), note);
 
 await page.waitForTimeout(300);
 const hash = await page.evaluate(() => location.hash);
@@ -216,14 +220,15 @@ step('a photonuclear reaction is listed by nuclide, without a temperature', (awa
 await page.check('#rows tr[data-row] .row-select');
 await page.waitForFunction(() => document.getElementById('plot')?.data?.length === 1, null, { timeout: 60000 });
 p = await plot();
-step('it plots along its interpolation law, not as straight lines between its 8 points', p.names[0] === 'Fe56 (gamma,2n) TENDL-2025' && p.lengths[0] > 8 * 10, `${p.names[0]}, ${p.lengths[0]} drawn points`);
+step('it plots along its interpolation law, not as straight lines between its 8 points', p.names[0] === 'Fe56 (gamma,2n) TENDL-2025 · photonuclear' && p.lengths[0] > 8 * 10, `${p.names[0]}, ${p.lengths[0]} drawn points`);
 await page.waitForTimeout(300);
 const pnHash = await page.evaluate(() => location.hash);
 step('the URL names the photonuclear row without a temperature', pnHash.includes('s=tendl-2025:Fe56::16'), pnHash);
 await page.goto(`${url}index.html${pnHash}`, { waitUntil: 'load' });
 await page.waitForFunction(() => document.getElementById('plot')?.data?.length === 1, null, { timeout: 60000 });
 p = await plot();
-step('reloading restores the photonuclear series, not neutron Fe56 MT 16', p.names[0] === 'Fe56 (gamma,2n) TENDL-2025', p.names[0]);
+step('reloading restores the photonuclear series, not neutron Fe56 MT 16', p.names[0] === 'Fe56 (gamma,2n) TENDL-2025 · photonuclear', p.names[0]);
+step('a photonuclear curve brings the note too', (await photonNote())?.includes('different processes'), await photonNote());
 const pnDownload = JSON.parse(await page.evaluate(() => new Promise((resolve) => {
   const orig = URL.createObjectURL.bind(URL);
   URL.createObjectURL = (blob) => { blob.text().then(resolve); return orig(blob); };

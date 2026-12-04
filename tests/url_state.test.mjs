@@ -45,13 +45,16 @@ test('garbage is dropped and defaults restored', () => {
 test('every example link on the page decodes to a full selection', async () => {
   const { readFileSync } = await import('node:fs');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const hrefs = [...html.matchAll(/<a href="(#s=[^"]+)"/g)].map((m) => m[1]);
-  assert.equal(hrefs.length, 7, 'seven example plots');
+  // Every link of the examples paragraph, whether or not it narrows the
+  // libraries (`#l=...&s=...`), with the HTML's `&amp;` read as `&`.
+  const examples = /<p class="[^"]*examples[^"]*">([\s\S]*?)<\/p>/.exec(html)[1];
+  const hrefs = [...examples.matchAll(/<a href="(#[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+  assert.equal(hrefs.length, 9, 'nine example plots');
   for (const href of hrefs) {
-    const groups = href.slice(3).split(';');
+    const groups = /(?:^#|&)s=([^&]+)/.exec(href)[1].split(';');
     const expected = groups.reduce((n, g) => n + g.split(':')[3].split('.').length, 0);
     const state = decodeState(href);
     assert.equal(state.selection.size, expected, `${href} keeps every reaction`);
-    assert.equal(encodeState({ ...state, libraries: allLibs }), href, `${href} round-trips`);
+    assert.equal(encodeState(state), href, `${href} round-trips`);
   }
 });

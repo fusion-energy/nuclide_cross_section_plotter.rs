@@ -111,3 +111,8 @@ test('sorting covers the whole filtered set and pagination clamps', () => {
   assert.deepEqual([p.page, p.pages, p.total, p.rows.length], [1, 2, 13, 3]);
   assert.equal(paginate(new Uint32Array(0), 0, 10).pages, 1);
 });
+
+test('heating-local (MT 901) is left out of a neutron index', () => {
+  const s = expandNeutronIndex({ ...neutron, nuclides: { Fe56: { mts: [1, 301, 901, 444] } } });
+  assert.deepEqual([...s.mt], [1, 301, 444]);
+});

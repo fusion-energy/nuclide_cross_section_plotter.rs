@@ -6,8 +6,8 @@
 // ninth series onward reuses them with a different dash, so colour and line
 // style together stay distinct, and the legend is always shown.
 //
-// Cross sections are in barn. Heating and damage energy (ENDF MT 301 to 450,
-// and 901) are energy releases in eV·barn and cannot share an axis with them:
+// Cross sections are in barn. Heating and damage energy (ENDF MT 301 to 450)
+// are energy releases in eV·barn and cannot share an axis with them:
 // alone they take the left axis with their own title; together with cross
 // sections they move to a right-hand axis, the same treatment the materials
 // plotter gives them.
@@ -30,7 +30,7 @@ export function styleFor(slot) {
 /// True for an MT whose values are an energy release in eV·barn.
 export function isEnergyRelease(mt) {
   mt = Number(mt);
-  return (mt >= 301 && mt <= 450) || mt === 901;
+  return mt >= 301 && mt <= 450;
 }
 
 /// Axis title for a set of energy-release MTs.

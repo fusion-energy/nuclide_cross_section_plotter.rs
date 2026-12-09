@@ -21,6 +21,13 @@ export const PARTICLES = Object.freeze(['neutron', 'photon', 'photonuclear']);
 
 const LIBRARY_INDEX = new Map(LIBRARIES.map((l, i) => [l.id, i]));
 
+/// MT 901, heating-local, is left out of the table. yamc builds it at load
+/// from MT 301 and the photon products and never reads a stored row; the rows
+/// older releases carry come off HEATR and disagree with what yamc transports
+/// (2.1 MeV per W184 thermal capture against 5.4), and current releases have
+/// none.
+const MT_HEATING_LOCAL = 901;
+
 /// Column-store constructor.
 function store(n, library, particle, dataVersion, temperatures) {
   return {
@@ -75,7 +82,7 @@ export function expandNeutronIndex(index) {
       skipped.push(name);
       continue;
     }
-    parsed.push({ name, ...p, mts: entry.mts, masks: entry.masks ?? {} });
+    parsed.push({ name, ...p, mts: entry.mts.filter((mt) => mt !== MT_HEATING_LOCAL), masks: entry.masks ?? {} });
   }
   parsed.sort((x, y) => x.z - y.z || x.a - y.a || x.meta - y.meta);
 

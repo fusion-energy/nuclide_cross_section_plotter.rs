@@ -57,7 +57,7 @@ test('a spliced stream decodes to the same numbers as the whole file', () => {
     const t = decoder.scalarList(b, 'xs_temperatures')[0];
     wholeXs.set(`${mt}@${t}`, reactionSeries(decoder, b, wholeGrids.get(t)));
   }
-  assert.equal(version.format_version, 2);
+  assert.equal(version.format_version, 3);
 
   for (const T of ['294K', '2500K']) {
     const gridStream = spliced(`${dir}energy.arrow`, energy.schema, [energy.temperatures.get(T)]);

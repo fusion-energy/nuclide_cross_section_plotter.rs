@@ -7,7 +7,7 @@
 // style together stay distinct, and the legend is always shown.
 //
 // Cross sections are in barn. Heating and damage energy (ENDF MT 301 to 450,
-// and 901) are energy releases in eV·barn and cannot share an axis with them:
+// and 901, heating-local) are energy releases in eV·barn and cannot share an axis with them:
 // alone they take the left axis with their own title; together with cross
 // sections they move to a right-hand axis, the same treatment the materials
 // plotter gives them.

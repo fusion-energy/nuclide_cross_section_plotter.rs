@@ -36,6 +36,13 @@ small HTTP range request plus the energy grid of that temperature. The pieces
 are spliced into an Arrow IPC stream and decoded in a Web Worker with
 apache-arrow and an LZ4 codec (every published batch is LZ4-frame compressed).
 
+Heating-local (MT 901) is the one reaction the data does not carry: it is the
+heating (MT 301) with the energy of the photons deposited where they are made,
+so it is worked out from the photon data. Ticking it loads yamc's own code,
+compiled to WebAssembly (`pkg/`, 2 MB, once), and fetches the nuclide's photon
+products, distributions (0.1 to 16 MB) and every reaction that makes photons.
+The curve is the one yamc uses, to the last bit.
+
 Libraries: ENDF/B-VIII.1, JEFF-4.0, JENDL-5.0, TENDL-2025, TENDL-2017 and
 FENDL-3.2d. Temperatures: 250, 294, 600, 900, 1200 and 2500 K, plus the
 unbroadened 0 K grid where only elastic scattering is published. Photon
@@ -110,6 +117,7 @@ so any plot you make can be shared the same way.
 
 - `index.html`, `style.css`, `app.js`: the page and its controller
 - `worker.js`: Web Worker that fetches and decodes; `deps.browser.js` names the vendored builds it uses
+- `pkg/`: the yamc WebAssembly that builds heating-local; `pkg/CORE_COMMIT` names the yamc-and-yani commit it is from
 - `vendor/`: Bootstrap, Plotly, apache-arrow and lz4js, copied in at pinned versions rather than loaded from a CDN
 - `privacy.html`: the privacy notice linked from the page footer
 - `engine.js`: fetch planning, byte-range splicing and caching; `arrow.js`: Arrow decoding
@@ -144,6 +152,18 @@ The energy axis can be shown in eV or MeV; downloads are always in eV. The
 sharing URL keeps the enabled libraries, selected reactions, axis scales and
 energy unit in the hash, for example
 `#l=endf-b8.1,jeff-4.0&s=endf-b8.1:Fe56:294:16.102;endf-b8.1:Fe56:600:16;jeff-4.0:Li6:294:1&e=MeV`.
+
+## Rebuilding the wasm
+
+`pkg/` is built from `crates/yamc-xs-wasm` of
+[yamc-and-yani](https://github.com/fusion-neutronics/yamc-and-yani), checked
+out beside this repository:
+
+```bash
+(cd ../yamc-and-yani/crates/yamc-xs-wasm && wasm-pack build --target web)
+cp ../yamc-and-yani/crates/yamc-xs-wasm/pkg/yamc_xs_wasm{.js,.d.ts,_bg.wasm,_bg.wasm.d.ts} pkg/
+git -C ../yamc-and-yani rev-parse HEAD > pkg/CORE_COMMIT
+```
 
 ## Browser support
 

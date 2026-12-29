@@ -1,6 +1,7 @@
 // Fetching and decoding cross sections on demand from the published Arrow
-// directories, without a wasm: a microscopic cross section is read straight
-// out of its record batch.
+// directories. A microscopic cross section is read straight out of its record
+// batch; only heating-local (MT 901), which the data does not carry, needs the
+// yamc wasm in `pkg/`, loaded the first time it is asked for.
 //
 // Per nuclide the first request costs `version.json` (a few tens of kB), the
 // energy grid of the wanted temperature (one record batch, about 200 kB for
@@ -8,6 +9,10 @@
 // temperature is one range request; every further temperature is one grid
 // batch plus one reaction batch per MT. The pieces are spliced into Arrow IPC
 // streams with `ranges.js` and decoded by `arrow.js`.
+//
+// Heating-local costs more: the products (tens of kB) and distributions
+// (0.1 to 16 MB, whole) of the nuclide, and the batch of every reaction that
+// makes photons.
 //
 // Photon data has no index and no temperature: `element.arrow` is fetched
 // whole once per element. Photonuclear data likewise: `photonuclear.arrow`,
@@ -31,6 +36,10 @@ import { LIBRARIES } from './libraries.js';
 export const ORIGIN = 'https://yamc-data.xsplot.com';
 /// The release `format_version`s this page can read.
 export const SUPPORTED_FORMAT_VERSIONS = Object.freeze([3]);
+/// Heating with the energy of the photons deposited where they are made.
+const MT_HEATING_LOCAL = 901;
+/// The fission reactions, whose photon energy is scaled by `fission_photon.arrow`.
+const FISSION_MTS = Object.freeze([18, 19, 20, 21, 38]);
 const KNOWN_LIBRARIES = new Set(LIBRARIES.map((l) => l.id));
 
 /// Lower-case hex sha256 of `bytes`.
@@ -39,8 +48,16 @@ async function sha256Hex(bytes) {
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/// Build the engine around a decoder from `createArrowDecoder`.
-export function createEngine({ origin = ORIGIN, fetchImpl = fetch, decoder }) {
+/// The yamc wasm, which builds heating-local the way yamc's own loader does.
+async function loadWasm() {
+  const wasm = await import('./pkg/yamc_xs_wasm.js');
+  await wasm.default();
+  return new wasm.CrossSections();
+}
+
+/// Build the engine around a decoder from `createArrowDecoder`. `wasm` returns
+/// a promise of a `CrossSections`; it is called at most once.
+export function createEngine({ origin = ORIGIN, fetchImpl = fetch, decoder, wasm = loadWasm }) {
   if (!decoder) throw new Error('createEngine needs a decoder');
 
   /// Per-(library, nuclide) state, held as the in-flight promise so concurrent
@@ -52,6 +69,8 @@ export function createEngine({ origin = ORIGIN, fetchImpl = fetch, decoder }) {
   const elements = new Map();
   /// Per-(library, nuclide) decoded photonuclear data, likewise.
   const photonuclear = new Map();
+  /// The wasm, as the in-flight promise.
+  let wasmLoaded = null;
   /// Once a ranged request has come back as a whole object, something between
   /// here and the bucket strips `Range`; every later fetch asks for whole
   /// files so a plan of several spans does not download the file repeatedly.
@@ -111,6 +130,14 @@ export function createEngine({ origin = ORIGIN, fetchImpl = fetch, decoder }) {
       throw new Error(`${target}: asked for ${range.len} bytes, got ${bytes.length}`);
     }
     return { bytes, whole: false };
+  }
+
+  /// A file only some nuclides have, or null where it is not published.
+  async function fetchOptional(target) {
+    const resp = await fetchImpl(target);
+    if (resp.status === 404) return null;
+    if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText} fetching ${target}`);
+    return { bytes: new Uint8Array(await resp.arrayBuffer()) };
   }
 
   /// Fetch a version.json, turning a 404 into the message a user picking a
@@ -288,6 +315,10 @@ export function createEngine({ origin = ORIGIN, fetchImpl = fetch, decoder }) {
     const entry = await ensureNuclide(library, name);
     const key = `${mt}@${temperature}`;
     if (entry.series.has(key)) return entry.series.get(key);
+    if (Number(mt) === MT_HEATING_LOCAL) {
+      await once(entry, key, async () => entry.series.set(key, await heatingLocal(entry, temperature)));
+      return entry.series.get(key);
+    }
     const grid = await ensureGrid(entry, temperature);
     if (entry.series.has(key)) return entry.series.get(key);
 
@@ -319,6 +350,56 @@ export function createEngine({ origin = ORIGIN, fetchImpl = fetch, decoder }) {
     const s = entry.series.get(key);
     if (!s) throw new Error(`${name} in ${library} does not publish MT ${mt} at ${temperature}`);
     return s;
+  }
+
+  function ensureWasm() {
+    wasmLoaded ??= wasm().catch((err) => {
+      wasmLoaded = null;
+      throw err;
+    });
+    return wasmLoaded;
+  }
+
+  /// MT 901 of one nuclide at one temperature, as a series.
+  async function heatingLocal(entry, temperature) {
+    const { library, name } = entry;
+    const missing = `${name} in ${library} does not publish MT 301 at ${temperature}, which MT 901 is built on`;
+    if (entry.reactions && !entry.reactions.mts.get(301)?.get(temperature)) throw new Error(missing);
+    const target = (file) => url(library, entry.release, 'neutron', name, file);
+    const [yamc, nuclide, products, distributions] = await Promise.all([
+      ensureWasm(),
+      ...['nuclide.arrow', 'products.arrow', 'distributions.arrow'].map((f) => fetchBytes(target(f))),
+    ]);
+    const dir = `/${library}/${name}.arrow`;
+    // The wasm's store is emptied in the same turn it is filled in, so two
+    // nuclides built at once cannot see each other's files and none is kept.
+    const using = (files, read) => {
+      try {
+        for (const [file, got] of Object.entries(files)) yamc.addFile(`${dir}/${file}`, got.bytes);
+        return read();
+      } finally {
+        yamc.clear();
+      }
+    };
+    const mts = [...using({ 'products.arrow': products }, () => yamc.heatingLocalMts(dir))];
+    const [energy, reactions, fissionPhoton] = await Promise.all([
+      ...[['energy', () => [entry.energy.temperatures.get(temperature)]],
+        ['reactions', () => mts.map((mt) => entry.reactions.mts.get(mt)?.get(temperature)).filter(Boolean)],
+      ].map(([section, batches]) => (entry[section] && !rangesStripped
+        ? fetchSpliced(entry, section, batches())
+        : fetchBytes(target(`${section}.arrow`)))),
+      mts.some((mt) => FISSION_MTS.includes(mt)) ? fetchOptional(target('fission_photon.arrow')) : null,
+    ]);
+    const files = {
+      'nuclide.arrow': nuclide, 'products.arrow': products, 'distributions.arrow': distributions,
+      'energy.arrow': energy, 'reactions.arrow': reactions,
+    };
+    if (fissionPhoton) files['fission_photon.arrow'] = fissionPhoton;
+    const curve = using(files, () => yamc.heatingLocal(dir, temperature));
+    if (!curve) throw new Error(missing);
+    const { energy: grid, xs } = curve;
+    curve.free();
+    return { mt: MT_HEATING_LOCAL, label: 'heating-local', temperature, threshold: 0, energy: grid, xs };
   }
 
   // --- photon --------------------------------------------------------------

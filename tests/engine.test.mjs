@@ -1,18 +1,26 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as arrow from 'apache-arrow';
 import lz4 from 'lz4js';
 import { createArrowDecoder } from '../arrow.js';
 import { createEngine } from '../engine.js';
+import init, { CrossSections } from '../pkg/yamc_xs_wasm.js';
 import { fixtureFetch, fixtureLatest, FIXTURE_RELEASE } from './fixture_fetch.mjs';
 
 const ORIGIN = 'https://data.test';
 const decoder = createArrowDecoder(arrow, lz4.decompress);
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
+/// The page loads the wasm by URL, which Node's fetch does not do for a file.
+async function wasm() {
+  await init({ module_or_path: readFileSync(new URL('../pkg/yamc_xs_wasm_bg.wasm', import.meta.url)) });
+  return new CrossSections();
+}
+
 function engine(opts = {}) {
   const fetchImpl = fixtureFetch({ origin: ORIGIN, ...opts });
-  return { engine: createEngine({ origin: ORIGIN, fetchImpl, decoder }), log: fetchImpl.log };
+  return { engine: createEngine({ origin: ORIGIN, fetchImpl, decoder, wasm }), log: fetchImpl.log };
 }
 
 test('a series is latest.json, version.json and two range requests, then one per further MT', async () => {
@@ -60,6 +68,34 @@ test('an origin that ignores Range gives the same numbers from whole files', asy
   assert.equal(log.length, n, 'everything is already in memory after the whole file');
 });
 
+// The expected values are yamc's own, from
+// `Nuclide("Li6").microscopic_cross_section(901, "294")`.
+test('heating-local is the row yamc builds, however the data arrives', async () => {
+  for (const ranges of [true, false]) {
+    const { engine: e, log } = engine({ ranges });
+    const [local, heating] = await Promise.all([901, 301].map((mt) => e.series('endf-b8.1', 'Li6', mt, '294K')));
+    assert.equal(local.label, 'heating-local');
+    assert.equal(local.xs.length, 865);
+    assert.deepEqual([...local.energy], [...heating.energy]);
+    assert.deepEqual([0, 400, 864].map((i) => local.xs[i]), [225716031381.91864, 92510652.99508353, 5103332.805944715]);
+    assert.ok(local.xs.every((v, i) => v >= heating.xs[i]), 'the photons only add to the heating');
+    assert.ok(!log.some((l) => l.url.endsWith('fission_photon.arrow')), 'Li6 has no fission');
+    const n = log.length;
+    assert.equal(await e.series('endf-b8.1', 'Li6', 901, '294K'), local, 'kept once built');
+    assert.equal(log.length, n);
+  }
+});
+
+test('heating-local is refused where there is no heating to build it on', async () => {
+  const { engine: e } = engine();
+  await assert.rejects(e.series('endf-b8.1', 'Li6', 901, '0K'), /Li6 in endf-b8.1 does not publish MT 301 at 0K, which MT 901 is built on/);
+});
+
+test('nothing but heating-local loads the wasm', async () => {
+  const e = createEngine({ origin: ORIGIN, fetchImpl: fixtureFetch({ origin: ORIGIN }), decoder, wasm: () => assert.fail('loaded') });
+  assert.equal((await e.series('endf-b8.1', 'Li6', 301, '294K')).mt, 301);
+});
+
 test('concurrent requests for one nuclide share a single version.json fetch', async () => {
   const { engine: e, log } = engine();
   await Promise.all([1, 2, 105].map((mt) => e.series('endf-b8.1', 'Li6', mt, '294K')));
@@ -79,8 +115,8 @@ test('temperatures are listed in numeric order with 0K last', async () => {
   const { engine: e } = engine();
   const entry = await e.ensureNuclide('endf-b8.1', 'Li6');
   assert.deepEqual(e.temperaturesOf(entry), ['250K', '294K', '600K', '900K', '1200K', '2500K', '0K']);
-  assert.equal(entry.dataVersion, '2026-10-12.1');
-  assert.equal(entry.release, '2026-10-12.1');
+  assert.equal(entry.dataVersion, FIXTURE_RELEASE);
+  assert.equal(entry.release, FIXTURE_RELEASE);
 });
 
 test('a photon element decodes to an eV grid and five cross sections', async () => {
@@ -110,7 +146,7 @@ test('latest.json is read once per library and shared by neutron, photon and ind
 
 test('a release in a data format this page cannot read is refused by name', async () => {
   const { engine: e } = engine({ latest: (library) => fixtureLatest(library, { format_version: 2 }) });
-  await assert.rejects(e.series('endf-b8.1', 'Li6', 1, '294K'), /endf-b8.1 release 2026-10-12.1 is data format 2; this page reads format 3/);
+  await assert.rejects(e.series('endf-b8.1', 'Li6', 1, '294K'), /endf-b8.1 release 2026-12-24 is data format 2; this page reads format 3/);
   const { engine: wrong } = engine({ latest: () => fixtureLatest('jeff-4.0') });
   await assert.rejects(wrong.loadIndex('endf-b8.1', 'neutron'), /latest.json is for jeff-4.0, not endf-b8.1/);
 });

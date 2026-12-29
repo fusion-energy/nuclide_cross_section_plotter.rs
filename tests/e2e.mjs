@@ -144,6 +144,15 @@ await page.waitForFunction(() => document.getElementById('plot')?.data?.length =
 p = await plot();
 step('heating goes on a right-hand eV·barn axis', p.y2 === 'Heating (eV·barn)' && p.onY2.filter((a) => a === 'y2').length === 1, JSON.stringify(p));
 
+await page.fill('.filter-input[data-column=mt]', '901');
+await waitForRow('heating-local 901');
+await page.check('#rows tr[data-row] .row-select');
+await page.waitForFunction(() => document.getElementById('plot')?.data?.length === 4, null, { timeout: 60000 });
+p = await plot();
+step('heating-local is built in the page and shares the heating axis', p.names[3] === 'Li6 heating-local ENDF/B-VIII.1 294 K' && p.y2 === 'Heating (eV·barn)' && p.lengths[3] === p.lengths[2], JSON.stringify(p));
+await page.uncheck('#rows tr[data-row] .row-select');
+await page.waitForFunction(() => document.getElementById('plot')?.data?.length === 3, null, { timeout: 60000 });
+
 await page.click('#y-scale');
 p = await plot();
 step('the Y toggle switches to linear', p.ytype === 'linear');

@@ -13,6 +13,11 @@ import { parseNuclide } from './elements.js';
 import { LIBRARIES } from './libraries.js';
 import { PHOTON_MTS } from './photon.js';
 
+/// Heating-local, which the data does not carry: the engine builds it from the
+/// heating (MT 301) and the photon data, so it is listed wherever MT 301 is.
+const MT_HEATING = 301;
+const MT_HEATING_LOCAL = 901;
+
 export const KIND_NEUTRON = 0;
 export const KIND_PHOTON = 1;
 export const KIND_PHOTONUCLEAR = 2;
@@ -75,7 +80,13 @@ export function expandNeutronIndex(index) {
       skipped.push(name);
       continue;
     }
-    parsed.push({ name, ...p, mts: entry.mts, masks: entry.masks ?? {} });
+    const mts = new Set(entry.mts);
+    const masks = { ...entry.masks };
+    if (mts.has(MT_HEATING)) {
+      mts.add(MT_HEATING_LOCAL);
+      masks[MT_HEATING_LOCAL] = masks[MT_HEATING];
+    }
+    parsed.push({ name, ...p, mts: [...mts], masks });
   }
   parsed.sort((x, y) => x.z - y.z || x.a - y.a || x.meta - y.meta);
 

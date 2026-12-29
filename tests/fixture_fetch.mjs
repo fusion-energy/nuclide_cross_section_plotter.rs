@@ -11,7 +11,7 @@ import { readFileSync, existsSync } from 'node:fs';
 const FIX = new URL('./fixtures/', import.meta.url).pathname;
 
 /// The release the fixtures were copied from.
-export const FIXTURE_RELEASE = '2026-10-12.1';
+export const FIXTURE_RELEASE = '2026-12-24';
 
 /// The `latest.json` the host publishes for `library`.
 export function fixtureLatest(library, overrides = {}) {

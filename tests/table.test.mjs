@@ -95,6 +95,12 @@ test('filters are exact when any value matches, else prefix, per column, ANDed',
   assert.deepEqual(new Set(temps(filterRows(s, d, { temperature: '2', element: 'Fm' }, all))), new Set(['250K', '294K', '2500K']), '2 is a prefix of 250, 294 and 2500');
 });
 
+test('heating-local is listed where heating is, at the temperatures heating has', () => {
+  const s = expandNeutronIndex({ ...neutron, nuclides: { Fe56: { mts: [1, 301, 444], masks: { 301: 7 } }, Li6: { mts: [1] } } });
+  assert.deepEqual([...s.mt], [1, 1, 301, 444, 901]);
+  assert.equal(s.tmask[4], 7);
+});
+
 test('sorting covers the whole filtered set and pagination clamps', () => {
   const s = mergeStores([expandNeutronIndex(neutron), expandPhotonIndex(photon)]);
   const d = buildDictionaries(s);

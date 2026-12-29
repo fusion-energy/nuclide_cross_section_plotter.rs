@@ -30,7 +30,7 @@ import { LIBRARIES } from './libraries.js';
 
 export const ORIGIN = 'https://yamc-data.xsplot.com';
 /// The release `format_version`s this page can read.
-export const SUPPORTED_FORMAT_VERSIONS = Object.freeze([2]);
+export const SUPPORTED_FORMAT_VERSIONS = Object.freeze([3]);
 const KNOWN_LIBRARIES = new Set(LIBRARIES.map((l) => l.id));
 
 /// Lower-case hex sha256 of `bytes`.

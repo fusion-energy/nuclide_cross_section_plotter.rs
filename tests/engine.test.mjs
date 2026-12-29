@@ -109,8 +109,8 @@ test('latest.json is read once per library and shared by neutron, photon and ind
 });
 
 test('a release in a data format this page cannot read is refused by name', async () => {
-  const { engine: e } = engine({ latest: (library) => fixtureLatest(library, { format_version: 3 }) });
-  await assert.rejects(e.series('endf-b8.1', 'Li6', 1, '294K'), /endf-b8.1 release 2026-10-12.1 is data format 3; this page reads format 2/);
+  const { engine: e } = engine({ latest: (library) => fixtureLatest(library, { format_version: 2 }) });
+  await assert.rejects(e.series('endf-b8.1', 'Li6', 1, '294K'), /endf-b8.1 release 2026-10-12.1 is data format 2; this page reads format 3/);
   const { engine: wrong } = engine({ latest: () => fixtureLatest('jeff-4.0') });
   await assert.rejects(wrong.loadIndex('endf-b8.1', 'neutron'), /latest.json is for jeff-4.0, not endf-b8.1/);
 });

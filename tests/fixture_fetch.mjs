@@ -17,7 +17,7 @@ export const FIXTURE_RELEASE = '2026-10-12.1';
 export function fixtureLatest(library, overrides = {}) {
   return {
     schema: 'yamc-data-latest', schema_version: 1, keyword: library,
-    release: FIXTURE_RELEASE, format_version: 2,
+    release: FIXTURE_RELEASE, format_version: 3,
     manifest: `${FIXTURE_RELEASE}/manifest.json`, ...overrides,
   };
 }
